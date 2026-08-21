@@ -1,0 +1,162 @@
+-- ======================================================
+-- SCRIPT NAME: AETHER VIPER X
+-- EXECUTOR: Delta Supported
+-- ======================================================
+
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/xHeptc/Kavo-UI-Library/main/source.lua"))()
+local Window = Library.CreateLib("AETHER VIPER X 🐍", "Midnight")
+
+-- Variables
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+-- Feature Flags
+local AimbotEnabled = false
+local ShowFOV = false
+local FOVRadius = 100
+local AutoSellEnabled = false
+
+-- FOV Circle Drawing
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+FOVCircle.Radius = FOVRadius
+FOVCircle.Filled = false
+FOVCircle.Color = Color3.fromRGB(0, 255, 150)
+FOVCircle.Thickness = 1.5
+FOVCircle.Visible = false
+
+-- Update FOV Center Position on Screen Resize
+Camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+    FOVCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+end)
+
+-- ------------------------------------------------------
+-- TAB 1: PLAYER & MOVEMENT
+-- ------------------------------------------------------
+local TabPlayer = Window:NewTab("Player & View")
+local SectionPlayer = TabPlayer:NewSection("Player Customization")
+
+-- กระโดดสูงปรับได้ (1-100)
+SectionPlayer:NewSlider("Jump Height", "ปรับระดับความสูงในการกระโดด", 100, 1, function(value)
+    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
+        local humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        humanoid.UseJumpPower = true
+        humanoid.JumpPower = value * 3 -- ตัวคูณปรับให้กระโดดเห็นผลชัดเจน
+    end
+end)
+
+-- มองกระเป๋า/ของคนอื่น (Inventory Viewer)
+SectionPlayer:NewButton("View Target Inventory (มองของคนอื่น)", "พิมพ์ชื่อผู้เล่นในแชทแล้วใช้ฟังก์ชันนี้", function()
+    -- สแกนหาผู้เล่นคนอื่นในเซิร์ฟเวอร์
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            print("--- [" .. player.Name .. "] Tools ---")
+            -- สแกนใน Backpack
+            for _, item in pairs(player.Backpack:GetChildren()) do
+                print("Backpack: " .. item.Name)
+            end
+            -- สแกนของที่ถืออยู่
+            if player.Character then
+                for _, item in pairs(player.Character:GetChildren()) do
+                    if item:IsA("Tool") then
+                        print("Equipped: " .. item.Name)
+                    end
+                end
+            end
+        end
+    end
+    game:GetService("StarterGui"):SetCore("SendNotification", {
+        Title = "AETHER VIPER X",
+        Text = "ส่งรายการของในกระเป๋าผู้เล่นทุกคนไปที่ Output (F9) แล้ว!",
+        Duration = 3
+    })
+end)
+
+-- ------------------------------------------------------
+-- TAB 2: COMBAT & AIMBOT
+-- ------------------------------------------------------
+local TabCombat = Window:NewTab("Combat Aimbot")
+local SectionAimbot = TabCombat:NewSection("Lock Head Setup")
+
+-- ล็อคหัวผู้เล่นอื่น
+SectionAimbot:NewToggle("Enable Lock Head (Aimbot)", "เปิด/ปิด ระบบล็อคหัว", function(state)
+    AimbotEnabled = state
+end)
+
+-- ปิด/เปิด วงกลมกลางหน้าจอ
+SectionAimbot:NewToggle("Show FOV Circle", "เปิด/ปิด วงกลมบอกขอบเขตการล็อค", function(state)
+    ShowFOV = state
+    FOVCircle.Visible = state
+end)
+
+-- ปรับขนาดวงกลม
+SectionAimbot:NewSlider("FOV Radius Size", "ปรับขนาดวงกลมกลางหน้าจอ", 300, 30, function(value)
+    FOVRadius = value
+    FOVCircle.Radius = value
+end)
+
+-- Aimbot Logic
+local function GetClosestPlayer()
+    local ClosestDistance = FOVRadius
+    local Target = nil
+    local ScreenCenter = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Head") and player.Character:FindFirstChildOfClass("Humanoid").Health > 0 then
+            local Head = player.Character.Head
+            local ScreenPos, OnScreen = Camera:WorldToViewportPoint(Head.Position)
+
+            if OnScreen then
+                local MousePos = Vector2.new(ScreenPos.X, ScreenPos.Y)
+                local Distance = (MousePos - ScreenCenter).Magnitude
+
+                if Distance < ClosestDistance then
+                    ClosestDistance = Distance
+                    Target = Head
+                end
+            end
+        end
+    end
+    return Target
+end
+
+RunService.RenderStepped:Connect(function()
+    if AimbotEnabled then
+        local TargetHead = GetClosestPlayer()
+        if TargetHead then
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position, TargetHead.Position)
+        end
+    end
+end)
+
+-- ------------------------------------------------------
+-- TAB 3: AUTO FARM / SELL
+-- ------------------------------------------------------
+local TabAutomation = Window:NewTab("Automation")
+local SectionSell = TabAutomation:NewSection("Auto Sell System")
+
+-- ขายของอัตโนมัติ
+SectionSell:NewToggle("Auto Sell Items", "เปิดการขายของอัตโนมัติซ้ำๆ", function(state)
+    AutoSellEnabled = state
+    task.spawn(function()
+        while AutoSellEnabled do
+            -- ค้นหา RemoteEvent หรือ ProximityPrompt สำหรับขายของในเกมทั่วไป
+            for _, v in pairs(game:GetDescendants()) do
+                if v:IsA("RemoteEvent") and (v.Name:lower():find("sell") or v.Name:lower():find("vendor")) then
+                    v:FireServer()
+                end
+            end
+            task.wait(1.5)
+        end
+    end)
+end)
+
+-- ------------------------------------------------------
+-- UI TOGGLE KEY (กด Right Control เพื่อซ่อน/เปิด เมนู)
+-- ------------------------------------------------------
+SectionPlayer:NewKeybind("Toggle UI Key", "ปุ่มซ่อน/แสดงเมนู", Enum.KeyCode.RightControl, function()
+    Library:ToggleUI()
+end)
